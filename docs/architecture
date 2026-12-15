@@ -1,0 +1,29 @@
+## `docs/architecture.md`
+
+```markdown
+# Architecture & Pipeline Flow
+
+Qwik splits ingestion into three stages so large Wikimedia dumps can be extracted once and indexed into Qdrant with safe resume points.
+
+## 1. Dump Acquisition & Extraction
+
+- **Download (`download_dump` / `prompt_redownload_dump`):** Fetches `https://dumps.wikimedia.org/<WIKI_PROJECT>/latest/<WIKI_PROJECT>-latest-pages-articles.xml.bz2` using `curl` (`-fL -C -`) or `wget` (`-c`) with a custom `User-Agent`. Re-downloading from the menu removes any existing file before starting a fresh transfer.
+- **Sanitization (`run_dump_extractor`):** Invokes `tools/wikiextractor/WikiExtractor.py` (pinned to `v3.1.0`) with:
+  - `-o "$INPUT_PATH"`
+  - `--templates "$TEMPLATES_FILE"` (defaults to `<project_dir>/templates`)
+  - `--processes "$HALF_THREADS"`
+
+## 2. Parsing & Section Chunking (`ingest_nvidia.py`)
+
+A background `parser` thread streams files under `INPUT_PATH` in sorted relative-path order:
+1. Matches `<doc id="..." url="..." title="...">...</doc>` blocks via `DOC_RE`.
+2. Extracts an optional subtitle and splits paragraphs into sections (`parse_sections`), skipping boilerplate sections in `SKIP_SECTIONS` (`see also`, `references`, `external links`, `further reading`, `notes`, `citations`) and sections shorter than 60 characters after `clean_text`.
+3. Splits sections into overlapping text chunks (`make_chunks`, default `max_chars=1800`, `overlap=250`), preferring newline or sentence-boundary splits in the second half of each window and prefixing each chunk with `Article: <title> | Section: <section>`.
+4. Assigns a deterministic UUIDv5 point ID (`make_point_id`) derived from `rel_file|doc_id|section|chunk_idx_in_file`.
+
+## 3. Multi-GPU Embedding & Contiguous Checkpointing
+
+- **Why `spawn` per GPU:** Calling `fastembed`'s internal multi-process mode from a multi-threaded Python process with active ONNX Runtime / CUDA state can cause fork/thread issues. Instead, `ingest_nvidia.py` uses `multiprocessing.get_context("spawn")` with one worker process per GPU in `gpu_ids`. Each worker sets `CUDA_VISIBLE_DEVICES=<gpu_id>` before importing `fastembed` and `TextEmbedding`.
+- **Optional CPU assist:** When `ENABLE_CPU_ASSIST = True`, a `ThreadPoolExecutor` (`cpu_embed`) can take queued batches once GPU workers are saturated and `q.qsize() >= 2`.
+- **Concurrent Qdrant upserts:** Completed batches are converted to `models.PointStruct` and upserted via an `upsert` thread pool (`UPLOAD_WORKERS` threads, `wait=True`).
+- **Ordered state commits:** Batches are tagged with a monotonic `seq` number. `commit_contiguous_state()` advances `file_idx`, `next_chunk_in_file`, and `total_ingested` in `ingest_state.json` only for contiguous sequence numbers starting at `next_expected_seq`, preventing skipped ranges if an earlier `seq` finishes slightly later.
