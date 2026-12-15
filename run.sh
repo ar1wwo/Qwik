@@ -411,4 +411,3 @@ else
 fi
 
 prompt_next_step
-```[cite: 5]
