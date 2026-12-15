@@ -4,13 +4,13 @@ Wikipedia dump extractor and Qdrant database injector, all in one tool meant to 
 
 ## Features
 
-- **Automatic Setup & State Tracking:** `setup_venv.sh` sets up a Python virtual environment, installs CPU or NVIDIA GPU dependencies (`CUDA_SERIES=12` or `13`), pins `WikiExtractor` to `v3.1.0`, downloads the latest Wikimedia dump (`enwiki` by default), and records completion in `setup_state.json`.
+- **Automatic Setup & State Tracking:** `setup_venv.sh` sets up a Python virtual environment, installs CPU or NVIDIA GPU dependencies (`CUDA_SERIES=12` or `13`), downloads the latest Wikimedia dump (`enwiki` by default), and records completion in `setup_state.json`.
 - **Interactive Launcher:** Subsequent runs skip initial setup and let you download/re-download dumps, run `WikiExtractor` (with `--templates` stored alongside the script), or launch the Qdrant ingestor.
 - **Multi-GPU Support:** `ingest_nvidia.py` spawns one worker process per GPU (`multiprocessing.get_context("spawn")`) with per-worker `CUDA_VISIBLE_DEVICES` isolation, avoiding multi-thread/fork ONNX Runtime conflicts.
 - **Contiguous Checkpointing:** Tracks `file_idx`, `next_chunk_in_file`, and `total_ingested` in `ingest_state.json` only after contiguous sequence numbers complete, and uses deterministic UUIDv5 point IDs (`make_point_id`) so interrupted runs resume cleanly.
 
 ## GPU Support:** 
-Currently **only NVIDIA GPUs are supported** (via CUDA). AMD, Intel, and Apple Silicon GPUs are not supported at this time — CPU mode is available as a fallback.
+Currently **only NVIDIA GPUs are supported** (via CUDA). AMD, Intel, and Apple Silicon GPUs are not supported at this time. CPU mode is available as a fallback.\  
 GPU usage is only for embedding with Fastembed, wiki dump **sanitization runs on cpu only**, default model currently used is "BAAI/bge-small-en-v1.5".
 
 ## Quick Start
@@ -27,7 +27,7 @@ chmod +x run.sh
 ## Tested with
 
 - Confirmed running and working on Debian GNU 13.7 (trixie) & confirmed working with CUDA 13.3 & Python 3.13.5
-- Confirmed running on Arch/CachyOS(dec 26) & Python 3.14.10, tested CPU only
+- Confirmed running on Arch/CachyOS(dec 26) & Python 3.14.10, tested CPU only\
   Other setups and configuration might differ in behavior/functionality
 
 ## Requirements & Dependencies
