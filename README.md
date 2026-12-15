@@ -1,6 +1,12 @@
-# Qwik
+<p align="center">
+  <img src="asset/logo.png" alt="Qwik logo" width="180">
+</p>
 
-Wikipedia dump extractor and Qdrant database injector, all in one tool meant to ingest Wikipedia for AI RAG implementation.
+<h1 align="center">Qwik</h1>
+
+<p align="center">
+  Wikipedia dump extractor and Qdrant database injector, all in one tool meant to ingest Wikipedia for AI RAG implementation.
+</p>
 
 ## Features
 
