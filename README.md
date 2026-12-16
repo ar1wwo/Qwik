@@ -38,7 +38,7 @@ chmod +x run.sh
 
 ## Requirements & Dependencies
 
-- `python3` (3.10+ with venv)
+- `python3` (3.11+ with venv)
 - `git`
 - `bash`
 - `curl` or `wget`
