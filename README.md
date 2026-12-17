@@ -41,7 +41,7 @@ Make sure Qdrant is running and reachable before ingestion ([Quick Start](https:
 
 ## Requirements & Dependencies
 
-- `python3` (3.11+ with venv)
+- `python3` (3.10+ with venv)
 - `git`
 - `bash`
 - `curl` or `wget`
