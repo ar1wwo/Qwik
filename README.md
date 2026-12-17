@@ -30,7 +30,7 @@ chmod +x run.sh
 ./run.sh
 ```
 
-Make sure Qdrant is running and reachable before ingestion [Quick Start](https://qdrant.tech/documentation/quickstart/).
+Make sure Qdrant is running and reachable before ingestion ([Quick Start](https://qdrant.tech/documentation/quickstart/)).
 
 ## Tested with
 
@@ -45,6 +45,7 @@ Make sure Qdrant is running and reachable before ingestion [Quick Start](https:/
 - `git`
 - `bash`
 - `curl` or `wget`
+- `numpy`
 - `sha1sum`
 - `nvidia-smi` (GPU mode)
 - `wikiextractor`
@@ -67,7 +68,7 @@ This project is licensed under the **GNU General Public License v3.0** — see t
 
 ## Credits  
 
-[Wikiextractor by Giuseppe Attardi](https://github.com/attardi/wikiextractor),[FastEmbed by Qdrant](https://github.com/qdrant/fastembed/blob/main)
+[Wikiextractor by Giuseppe Attardi](https://github.com/attardi/wikiextractor), [FastEmbed by Qdrant](https://github.com/qdrant/fastembed/blob/main)
 
 ## AI Disclosure
 
