@@ -30,6 +30,8 @@ chmod +x run.sh
 ./run.sh
 ```
 
+Make sure Qdrant is running and reachable before ingestion [Quick Start](https://qdrant.tech/documentation/quickstart/).
+
 ## Tested with
 
 - Confirmed running and working on Debian GNU 13.7 (trixie) & confirmed working with CUDA 13.3 & Python 3.13.5.
@@ -55,9 +57,17 @@ chmod +x run.sh
 - `onnxruntime-gpu[cuda,cudnn]` (GPU mode)
 - `qdrant-client`
 
+## Docs  
+
+[Launcher](docs/Launcher.md) [Ingestion](docs/Ingest.md) [Wikiextractor](https://github.com/WikiExtractor/wikiextractor/blob/master/README.md) [FastEmbed](https://github.com/qdrant/fastembed/blob/main/README.md) [Qdrant](https://qdrant.tech/documentation/) 
+
 ## License
 
-This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for the full text.
+This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for the full text.  
+
+## Credits  
+
+[Wikiextractor by Giuseppe Attardi](https://github.com/attardi/wikiextractor),[FastEmbed by Qdrant](https://github.com/qdrant/fastembed/blob/main)
 
 ## AI Disclosure
 
