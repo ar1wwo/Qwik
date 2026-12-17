@@ -60,7 +60,7 @@ Make sure Qdrant is running and reachable before ingestion ([Quick Start](https:
 
 ## Docs  
 
-[Launcher](docs/Launcher.md) [Ingestion](docs/Ingest.md) [Wikiextractor](https://github.com/WikiExtractor/wikiextractor/blob/master/README.md) [FastEmbed](https://github.com/qdrant/fastembed/blob/main/README.md) [Qdrant](https://qdrant.tech/documentation/) 
+[Launcher](docs/Launcher.md) [Ingestion](docs/Ingest.md) [Wikiextractor](https://github.com/WikiExtractor/wikiextractor/wiki) [FastEmbed](https://github.com/qdrant/fastembed/blob/main/README.md) [Qdrant](https://qdrant.tech/documentation/) 
 
 ## License
 
