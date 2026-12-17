@@ -2,7 +2,7 @@
 
 Interactive launcher for the Qwik pipeline (Wikipedia → Qdrant). It prepares the Python environment, downloads and verifies a Wikipedia dump, runs WikiExtractor, and starts the ingestor.
 
-> **Related:** the ingestor itself is documented in [`ingest.py.md`](ingest.py.md).
+> **Related:** the ingestor itself is documented in [`Ingest.md`](Ingest.md).
 
 ## Table of contents
 
@@ -112,7 +112,7 @@ All variables are optional.
 | `CUDA_SERIES` | `13` | `13` (driver 580+) or `12` (driver 525–579). Any other value aborts GPU setup. |
 | `WIKI_PROJECT` | `enwiki` | Wikimedia dump project code. The embedding model and section filters are English-only. |
 | `INGEST_ARGS` | *(empty)* | Extra flags passed to `ingest.py`, e.g. `"--gpus 0 --collection wiki2 -y"`. Intentionally unquoted so several flags work. |
-| `QDRANT_URL`, `QDRANT_IP`, `QDRANT_PORT`, `QDRANT_SCHEME`, `QDRANT_API_KEY`, `COLLECTION_NAME` | unset | Passed through to the ingestor. See [`ingest.py.md`](ingest.py.md#configuration). |
+| `QDRANT_URL`, `QDRANT_IP`, `QDRANT_PORT`, `QDRANT_SCHEME`, `QDRANT_API_KEY`, `COLLECTION_NAME` | unset | Passed through to the ingestor. See [`ingest.py.md`](Ingest.md#configuration). |
 
 **Fixed values inside the script**
 
@@ -191,7 +191,7 @@ Runs when `setup_state.json` does not exist.
 ### 2. Extract with WikiExtractor
 
 - May prompt for worker threads (default `nproc - 2`). Prompts only appear when stdin is a terminal.
-- Output goes to `INPUT_PATH` using WikiExtractor's default `<doc id url title>` format, which is what [`ingest.py`](ingest.py.md#input-format-and-parsing) parses. WikiExtractor writes nested folders of files; the ingestor walks them recursively.
+- Output goes to `INPUT_PATH` using WikiExtractor's default `<doc id url title>` format, which is what [`ingest.py`](Ingest.md#input-format-and-parsing) parses. WikiExtractor writes nested folders of files; the ingestor walks them recursively.
 
 **Templates**
 
