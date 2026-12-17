@@ -2,7 +2,7 @@
 
 Embeds extracted Wikipedia text and loads it into [Qdrant](https://qdrant.tech/). One script serves CPU and NVIDIA GPU runs (`--device cpu|gpu|auto`) and is designed to be **safely resumable**.
 
-> **Related:** the launcher that sets up the environment, downloads and extracts the dump is documented in [`run.sh.md`](run.sh.md).
+> **Related:** the launcher that sets up the environment, downloads and extracts the dump is documented in [`Launcher.md`](Launcher.md).
 
 ## Table of contents
 
