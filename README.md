@@ -12,7 +12,7 @@
 
 - **Automatic Setup & State Tracking:** `run.sh` sets up a Python virtual environment, installs CPU or NVIDIA GPU dependencies (`CUDA_SERIES=12` or `13`), downloads the latest Wikimedia dump (`enwiki` by default), and records completion in `setup_state.json`.
 - **Interactive Launcher:** Subsequent runs skip initial setup and let you download/re-download dumps, run `WikiExtractor` (with `--templates` stored alongside the script), or launch the Qdrant ingestor.
-- **Multi-GPU Support:** `ingest.py spawns one worker process per GPU with per-worker `CUDA_VISIBLE_DEVICES` isolation, avoiding multi-thread/fork ONNX Runtime conflicts.
+- **Multi-GPU Support:** `ingest.py` spawns one worker process per GPU with per-worker `CUDA_VISIBLE_DEVICES` isolation, avoiding multi-thread/fork ONNX Runtime conflicts.
 - **Contiguous Checkpointing:** Tracks `file_idx`, `next_chunk_in_file`, and `total_ingested` in `ingest_state.json` only after contiguous sequence numbers complete, and uses deterministic UUIDv5 point IDs (`make_point_id`) so interrupted runs resume cleanly.
 
 ## GPU Support:
