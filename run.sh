@@ -14,11 +14,17 @@ CUDA_SERIES="${CUDA_SERIES:-13}" # 13 (default, driver 580+) or 12 (driver 525-5
 # text such as dates and units will be missing from the extracted articles).
 NO_TEMPLATES="${NO_TEMPLATES:-0}"
 
+# Set ALLOW_UNVERIFIED_DUMP=1 to continue if sha1sums.txt is unavailable on Wikimedia.
+ALLOW_UNVERIFIED_DUMP="${ALLOW_UNVERIFIED_DUMP:-0}"
+
 WIKIEXTRACTOR_VERSION="3.1.0"
 
 WIKI_PROJECT="${WIKI_PROJECT:-enwiki}"
+DUMP_BASE_URL="https://dumps.wikimedia.org/${WIKI_PROJECT}/latest"
 DUMP_FILE="${WIKI_PROJECT}-latest-pages-articles.xml.bz2"
-DUMP_URL="https://dumps.wikimedia.org/${WIKI_PROJECT}/latest/${DUMP_FILE}"
+DUMP_URL="${DUMP_BASE_URL}/${DUMP_FILE}"
+SHA1SUMS_FILE="${WIKI_PROJECT}-latest-sha1sums.txt"
+SHA1SUMS_URL="${DUMP_BASE_URL}/${SHA1SUMS_FILE}"
 DUMP_DIR="${BASE_DIR}/dumps"
 DUMP_PATH="${DUMP_DIR}/${DUMP_FILE}"
 USER_AGENT="text-ingest-setup/1.0 (local research pipeline)"
@@ -56,6 +62,13 @@ EOF
   printf '%s' "${reset}"
 }
 
+refresh_screen_with_banner() {
+  if [ -t 1 ] && [ -n "${TERM:-}" ]; then
+    clear || true
+  fi
+  print_banner
+}
+
 is_first_run() {
   [ ! -f "${SETUP_STATE_FILE}" ]
 }
@@ -64,12 +77,137 @@ activate_venv() {
   if [ -f "${VENV_DIR}/bin/activate" ]; then
     # shellcheck disable=SC1091
     source "${VENV_DIR}/bin/activate"
+  elif ! is_first_run; then
+    echo "Error: setup is recorded in ${SETUP_STATE_FILE} but ${VENV_DIR} is missing." >&2
+    echo "Delete ${SETUP_STATE_FILE} and re-run ./run.sh to set it up again." >&2
+    exit 1
   fi
+}
+
+fetch_url() {
+  local url="$1"
+  local dest="$2"
+  local allow_resume="${3:-false}"
+
+  if command -v curl >/dev/null 2>&1; then
+    if [[ "${allow_resume}" == "true" ]]; then
+      curl -fL -C - --retry 5 --retry-delay 5 \
+        -A "${USER_AGENT}" \
+        -o "${dest}" \
+        "${url}"
+    else
+      curl -fL --retry 5 --retry-delay 5 \
+        -A "${USER_AGENT}" \
+        -o "${dest}" \
+        "${url}"
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [[ "${allow_resume}" == "true" ]]; then
+      wget -c --tries=5 --waitretry=5 \
+        -U "${USER_AGENT}" \
+        -O "${dest}" \
+        "${url}"
+    else
+      wget --tries=5 --waitretry=5 \
+        -U "${USER_AGENT}" \
+        -O "${dest}" \
+        "${url}"
+    fi
+  else
+    echo "Error: neither curl nor wget is installed." >&2
+    exit 1
+  fi
+}
+
+compute_sha1() {
+  local file="$1"
+  if command -v sha1sum >/dev/null 2>&1; then
+    sha1sum "${file}" | awk '{print tolower($1)}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 1 "${file}" | awk '{print tolower($1)}'
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import hashlib, sys
+h = hashlib.sha1()
+with open(sys.argv[1], "rb") as f:
+    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+        h.update(chunk)
+print(h.hexdigest())
+' "${file}"
+  else
+    echo "Error: no SHA-1 tool (sha1sum, shasum, or python3) found." >&2
+    return 1
+  fi
+}
+
+verify_dump_checksum() {
+  if [ ! -f "${DUMP_PATH}" ]; then
+    echo "Error: dump file not found at ${DUMP_PATH}" >&2
+    exit 1
+  fi
+
+  local sums_tmp
+  sums_tmp="$(mktemp)"
+  trap 'rm -f "${sums_tmp}"' RETURN
+
+  echo "Fetching SHA-1 checksums from ${SHA1SUMS_URL}..."
+  if ! fetch_url "${SHA1SUMS_URL}" "${sums_tmp}" "false"; then
+    rm -f "${sums_tmp}"
+    trap - RETURN
+    if [[ "${ALLOW_UNVERIFIED_DUMP}" == "1" ]]; then
+      echo "Warning: could not download ${SHA1SUMS_FILE}; proceeding because ALLOW_UNVERIFIED_DUMP=1." >&2
+      return 0
+    fi
+    echo "Error: could not download ${SHA1SUMS_URL}. Set ALLOW_UNVERIFIED_DUMP=1 to bypass." >&2
+    exit 1
+  fi
+
+  local matched_line expected_sha1 matched_file
+  matched_line="$(
+    awk -v proj="${WIKI_PROJECT}" '
+      {
+        sha = tolower($1)
+        fname = $2
+        sub(/^\*/, "", fname)
+        if (fname ~ ("^" proj "-[0-9]{8}-pages-articles\\.xml\\.bz2$")) {
+          print fname "\t" sha
+        }
+      }
+    ' "${sums_tmp}" | sort | tail -n1
+  )"
+  rm -f "${sums_tmp}"
+  trap - RETURN
+
+  if [[ -z "${matched_line}" ]]; then
+    if [[ "${ALLOW_UNVERIFIED_DUMP}" == "1" ]]; then
+      echo "Warning: no ${WIKI_PROJECT}-<YYYYMMDD>-pages-articles.xml.bz2 entry in ${SHA1SUMS_FILE}; proceeding because ALLOW_UNVERIFIED_DUMP=1." >&2
+      return 0
+    fi
+    echo "Error: no ${WIKI_PROJECT}-<YYYYMMDD>-pages-articles.xml.bz2 entry found in ${SHA1SUMS_FILE} (dump may still be generating)." >&2
+    exit 1
+  fi
+
+  matched_file="${matched_line%%$'\t'*}"
+  expected_sha1="${matched_line#*$'\t'}"
+
+  echo "Verifying SHA-1 checksum against ${matched_file}..."
+  local actual_sha1
+  actual_sha1="$(compute_sha1 "${DUMP_PATH}")"
+
+  if [[ "${actual_sha1}" != "${expected_sha1}" ]]; then
+    echo "Error: SHA-1 checksum mismatch for ${DUMP_PATH} (against ${matched_file})!" >&2
+    echo "  Expected: ${expected_sha1}" >&2
+    echo "  Actual:   ${actual_sha1}" >&2
+    echo "Remove ${DUMP_PATH} or re-download to get an intact archive." >&2
+    exit 1
+  fi
+
+  echo "SHA-1 verified (${actual_sha1}, matched ${matched_file})."
 }
 
 download_dump() {
   local force_redownload="${1:-false}"
-  echo "Retrieving latest English Wikipedia articles dump (dumps.wikimedia.org)..."
+  echo "Retrieving latest ${WIKI_PROJECT} articles dump (dumps.wikimedia.org)..."
   mkdir -p "${DUMP_DIR}" "${INPUT_PATH}"
 
   if [[ "${force_redownload}" == "true" && -f "${DUMP_PATH}" ]]; then
@@ -78,20 +216,8 @@ download_dump() {
   fi
 
   echo "Downloading ${DUMP_URL} -> ${DUMP_PATH} ..."
-  if command -v curl >/dev/null 2>&1; then
-    curl -fL -C - --retry 5 --retry-delay 5 \
-      -A "${USER_AGENT}" \
-      -o "${DUMP_PATH}" \
-      "${DUMP_URL}"
-  elif command -v wget >/dev/null 2>&1; then
-    wget -c --tries=5 --waitretry=5 \
-      -U "${USER_AGENT}" \
-      -O "${DUMP_PATH}" \
-      "${DUMP_URL}"
-  else
-    echo "Error: neither curl nor wget is installed." >&2
-    exit 1
-  fi
+  fetch_url "${DUMP_URL}" "${DUMP_PATH}" "true"
+  verify_dump_checksum
 }
 
 prompt_redownload_dump() {
@@ -111,7 +237,8 @@ prompt_redownload_dump() {
         break
         ;;
       ""|n|no)
-        echo "Keeping existing dump at ${DUMP_PATH}."
+        echo "Resuming/checking existing dump at ${DUMP_PATH}..."
+        download_dump "false"
         break
         ;;
       *)
@@ -121,10 +248,53 @@ prompt_redownload_dump() {
   done
 }
 
+prompt_ingest_directory() {
+  if [[ ! -t 0 ]]; then
+    return
+  fi
+  local chosen=""
+  read -r -p "Input directory to ingest [${INPUT_PATH}]: " chosen || true
+  chosen="${chosen#"${chosen%%[![:space:]]*}"}"
+  chosen="${chosen%"${chosen##*[![:space:]]}"}"
+  chosen="${chosen#\"}"
+  chosen="${chosen%\"}"
+  chosen="${chosen#\'}"
+  chosen="${chosen%\'}"
+  if [[ -n "${chosen}" ]]; then
+    INPUT_PATH="${chosen}"
+  fi
+}
+
+prompt_extractor_threads() {
+  if [[ ! -t 0 ]]; then
+    return
+  fi
+
+  local chosen=""
+  while true; do
+    read -r -p "WikiExtractor worker threads [${WORKER_PROCESSES}]: " chosen || true
+    chosen="${chosen#"${chosen%%[![:space:]]*}"}"
+    chosen="${chosen%"${chosen##*[![:space:]]}"}"
+
+    if [[ -z "${chosen}" ]]; then
+      break
+    fi
+
+    if [[ "${chosen}" =~ ^[1-9][0-9]*$ ]]; then
+      WORKER_PROCESSES="${chosen}"
+      HALF_THREADS="$(( WORKER_PROCESSES / 2 ))"
+      [ "${HALF_THREADS}" -lt 1 ] && HALF_THREADS=1
+      break
+    fi
+
+    echo "Please enter a positive integer or press Enter to keep ${WORKER_PROCESSES}."
+  done
+}
+
 prompt_device() {
   echo "Select target runtime:"
-  echo "  1) CPU      (uses ingest_cpu.py)"
-  echo "  2) NVIDIA   (uses ingest_nvidia.py)"
+  echo "  1) CPU      (uses ingest.py --device cpu)"
+  echo "  2) NVIDIA   (uses ingest.py --device gpu)"
   while true; do
     read -r -p "Enter choice [1/2 or cpu/gpu]: " ans
     case "${ans,,}" in
@@ -156,7 +326,7 @@ EOF
 
 run_initial_setup() {
   case "${DEVICE_CHOICE,,}" in
-    "" )
+    "")
       prompt_device
       ;;
     1|cpu|c)
@@ -271,6 +441,7 @@ find_parallel_bzip2() {
 }
 
 run_dump_extractor() {
+  prompt_extractor_threads
   activate_venv
   mkdir -p "${DUMP_DIR}" "${INPUT_PATH}"
 
@@ -329,21 +500,20 @@ run_dump_extractor() {
 
 run_qdrant_ingestor() {
   local mode="${1:-gpu}"
+  prompt_ingest_directory
   activate_venv
 
-  local script_name="ingest_nvidia.py"
-  if [[ "${mode}" == "cpu" ]]; then
-    script_name="ingest_cpu.py"
-  fi
-
-  local target_script="${BASE_DIR}/${script_name}"
+  local target_script="${BASE_DIR}/ingest.py"
   if [ ! -f "${target_script}" ]; then
     echo "Error: ingestor script not found at ${target_script}" >&2
     exit 1
   fi
 
-  echo "Starting Qdrant ingestor (${target_script}) with input path: ${INPUT_PATH}..."
-  INPUT_PATH="${INPUT_PATH}" python "${target_script}"
+  echo "Starting Qdrant ingestor (${target_script}, device: ${mode}) with input path: ${INPUT_PATH}..."
+  # INGEST_ARGS is intentionally unquoted so several flags can be passed, e.g.
+  #   INGEST_ARGS="--gpus 0 --collection wiki2" ./run.sh
+  # shellcheck disable=SC2086
+  INPUT_PATH="${INPUT_PATH}" python "${target_script}" --device "${mode}" --input "${INPUT_PATH}" ${INGEST_ARGS:-}
 }
 
 prompt_next_step() {
@@ -351,30 +521,41 @@ prompt_next_step() {
   echo "What would you like to do? (Steps in order):"
   echo "  1) Download dump (${DUMP_FILE})"
   echo "  2) Extract dump with WikiExtractor (-> ${INPUT_PATH})"
-  echo "  3) Run Qdrant ingestor"
-  echo "  4) Run Qdrant ingestor (CPU only)"
+  echo "  3) Run Qdrant ingestor (NVIDIA GPU)"
+  echo "  4) Run Qdrant ingestor (CPU)"
   echo "  5) Exit"
   while true; do
-    read -r -p "Enter step [1-5]: " step_choice
+    if ! read -r -p "Enter step [1-5]: " step_choice; then
+      echo ""
+      echo "Standard input closed (EOF); exiting." >&2
+      break
+    fi
     case "${step_choice}" in
       1)
+        refresh_screen_with_banner
         prompt_redownload_dump
         break
         ;;
       2)
+        refresh_screen_with_banner
         run_dump_extractor
         break
         ;;
       3)
+        refresh_screen_with_banner
         run_qdrant_ingestor "gpu"
         break
         ;;
       4)
+        refresh_screen_with_banner
         run_qdrant_ingestor "cpu"
         break
         ;;
       5)
+        refresh_screen_with_banner
         echo "Exiting."
+        sleep 1
+        clear
         break
         ;;
       *)
@@ -383,9 +564,6 @@ prompt_next_step() {
     esac
   done
 }
-
-clear
-print_banner
 
 if [[ "${DEVICE_CHOICE}" == "-h" || "${DEVICE_CHOICE}" == "--help" ]]; then
   cat <<'EOF'
@@ -397,12 +575,23 @@ Environment variables (optional):
   TEMPLATES_FILE            Templates file path (default: <script_dir>/templates).
                             Created automatically on the first extraction run.
   NO_TEMPLATES              Set to 1 to skip template expansion (much faster, less complete text)
+  ALLOW_UNVERIFIED_DUMP     Set to 1 to proceed if sha1sums.txt cannot be fetched
   WORKER_PROCESSES_OVERRIDE Number of WikiExtractor workers (default: nproc - 2)
   CUDA_SERIES               13 (default, driver 580+) or 12 (driver 525-579) for GPU mode
-  WIKI_PROJECT              Wikimedia dump project code (default: enwiki)
+  WIKI_PROJECT              Wikimedia dump project code (default: enwiki; the embedding model
+                            and section filters are English-only)
+  INGEST_ARGS               Extra flags for ingest.py, e.g. "--gpus 0 --collection wiki2 -y"
+                            (see: python ingest.py --help)
+  QDRANT_URL / QDRANT_IP / QDRANT_PORT / QDRANT_SCHEME / QDRANT_API_KEY / COLLECTION_NAME
+                            Qdrant target for the ingestor (prompted if unset)
 EOF
   exit 0
 fi
+
+if [ -t 1 ] && [ -n "${TERM:-}" ]; then
+  clear || true
+fi
+print_banner
 
 if is_first_run; then
   run_initial_setup
