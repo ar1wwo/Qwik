@@ -36,7 +36,7 @@ Make sure Qdrant is running and reachable before ingestion ([Quick Start](https:
 
 - Confirmed running and working on Debian GNU 13.7 (trixie) & confirmed working with CUDA 13.3 & Python 3.13.5.
 - Confirmed running on Arch/CachyOS(dec 26) & Python 3.14.10, tested CPU only.
-- Ingestion in run test with Wikipedia EN articles took about 2 hours with 2 midrange Ampere GPUs, extraction took about 3 hours with a higher end Ryzen 5000 series CPU.
+- Ingestion in test run with Wikipedia EN articles took about 2 hours with 2 midrange Ampere GPUs, extraction took about 3 hours with a higher end Ryzen 5000 series CPU.
 - Other setups and configuration might differ in behavior/functionality.
 
 ## Requirements & Dependencies
